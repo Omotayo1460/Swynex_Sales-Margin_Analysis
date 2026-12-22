@@ -1,42 +1,31 @@
-# Task 02: Analyze Sales and Margins
+# Retail Sales & Margin Analysis (Synthetic Dataset)
 
-## 1. Overview & Objective
-Compute monthly `net_sales`, `gross_profit`, `margin_pct`, and `return_rate` from `retail_sales_clean` while preserving full auditability and reconciling every row before submission.
+## Overview
+This submission package presents an audit-ready SQL cleaning, reconciliation, validation, and aggregation workflow for a **synthetic** retail sales dataset (500 raw records). It computes net sales, gross profit, gross margin percentage, and return rate across `month × region × category` buckets while documenting data quality exclusions and edge cases.
 
-## 2. Tools & Environment
-- **Database / Client:** PostgreSQL 18 via pgAdmin
-- **Validation Workbook:** `validation-template (2)` (`T01`–`T03`)
-- **Source Table:** `retail_sales_clean` (500 raw rows)
+> **Data Notice:** All records in this project are **synthetic** and contain no passwords, API keys, real customer/student records, or confidential files.
 
-## 3. Repository Structure
-- `README.md` — Project overview, methodology, assumptions, limitations, and validation summary
-- `validation-template (2)` — Completed `T01`–`T03` validation checklist
-- `evidence/t01_return_split.csv` — Raw pgAdmin export confirming `returned = 0` (`444`) and `returned = 1` (`39`)
-- `evidence/t02_valid_rows.csv` — Raw pgAdmin export confirming `483` valid rows retained from `500` raw (`17` excluded)
-- `evidence/validation_summary.csv` — Raw pgAdmin export confirming `79` summary buckets and `483` reconciled orders
+## Deliverables
+* `Analysis_output.xlsx` — Workbook containing the aggregated `Data` tab (79 `month × region × category` rows) and the two-column `Findings` summary tab.
+* `Analysis_validation.xlsx` — Completed validation workbook (`validation-template`, test cases `T01`–`T03`) with expected results, observed results, `Pass` statuses, and evidence references.
+* `RECONCILIATION.CSV` — Row-count and status reconciliation log tying raw input rows to valid, excluded, kept, and returned orders.
+* Clean SQL script (`.sql`) — End-to-end PostgreSQL/pgAdmin transformation script (with scratch/ad-hoc queries removed) producing the validated and aggregated outputs.
 
-## 4. Methodology (3-Block SQL Pipeline)
-1. **Block 1 (`valid_rows`):** Applies read-time filters to retain only complete, valid transactions (`date`, `quantity`, `unit_price`, `unit_cost` are `NOT NULL`, and `returned IN (0, 1)`). No raw rows are deleted.
-   - *Result:* `483` valid rows (`444` kept + `39` returned); `17` excluded.
-2. **Block 2 (`aggregated`):** Groups the `483` valid rows by `(month, region, category)` into **79 unique summary buckets**. Computes:
-   - `net_sales` (kept orders only, `returned = 0`)
-   - `gross_profit` (kept orders only, `quantity * (unit_price - unit_cost)`)
-   - `returned_orders` (`COUNT(*) FILTER (WHERE returned = 1)`)
-   - `total_valid_orders` (`COUNT(*)`)
-3. **Block 3 (Final `SELECT`):** Calculates formatted percentages using `NULLIF(net_sales, 0)` to guard against divide-by-zero in `margin_pct`, and `::numeric` casting with `ROUND(..., 2)` in `return_rate` to avoid integer truncation.
+## Reconciliation & Headline Metrics
+* **Row Reconciliation:** 500 raw rows → 483 valid rows (17 excluded); 444 kept (`returned = 0`) + 39 returned (`returned = 1`).
+* **Output Granularity:** 79 aggregated `month × region × category` rows.
+* **Total Net Sales:** `716,540.00`
+* **Total Gross Profit:** `251,428.17`
+* **Overall Gross Margin (Weighted):** `~35.09%` (`251,428.17 / 716,540.00 × 100`)
+* **Overall Return Rate (Weighted):** `~8.07%` (`39 / 483 × 100`)
 
-## 5. Assumptions
-- **Returned Orders Excluded from Revenue/Profit:** Orders with `returned = 1` are counted in `total_valid_orders` and `returned_orders` for `return_rate`, but excluded from `net_sales` and `gross_profit`.
-- **Reporting Grain:** Aggregation is performed at the `(month, region, category)` level so regional performance can be reviewed alongside monthly category totals.
-- **Read-Time Filtering:** Invalid records (`17` rows) are excluded at query time rather than deleted from `retail_sales_clean` to preserve source lineage.
+## Methodology, Tools & Formatting
+* **Tools:** PostgreSQL / pgAdmin for SQL filtering, `NULLIF` divide-by-zero protection, and aggregation; WPS Office / Excel for workbook formatting, `Findings`, and validation review.
+* **Weighted Rates:** Overall margin and return rates are derived from total sums rather than simple averages of the 79 bucket rows.
+* **Percentage Scale:** `margin_pct` and `return_rate` are stored on a `0–100` scale (e.g., `35.09` represents `35.09%`).
+* **Validation Coverage:** `T01` (normal input / split counts), `T02` (missing/empty input exclusion), and `T03` (constraint/domain checks and zero-sales handling) all recorded `Pass` with query/log evidence.
 
-## 6. Limitations
-- **Excluded Records:** The `17` rows with missing required fields or invalid `returned` flags are excluded from reported metrics; if they contain material revenue or returns, totals will slightly understate actuals.
-- **Gross Profit Only:** `gross_profit` reflects product-level margin (`unit_price - unit_cost`) and does not account for operating expenses, marketing, shipping, or taxes.
-- **Data Scope:** Metrics reflect the provided synthetic/sample dataset (`retail_sales_clean`).
-
-## 7. Validation Summary
-See `validation-template (2)` for full `T01`–`T03` test cases backed by exported CSV query results (`evidence/*.csv`) instead of screenshots:
-- **T01 (Normal input):** `444` kept (`returned = 0`) + `39` returned (`returned = 1`) = `483` valid rows (`evidence/t01_return_split.csv`).
-- **T02 (Missing/empty input):** Non-null filtering retains `483` of `500` raw rows (`17` excluded) (`evidence/t02_valid_rows.csv`).
-- **T03 (Constraint violation):** `returned IN (0, 1)` enforced; `GROUP BY` collapses `483` valid rows into `79` buckets with zero row loss (`evidence/validation_summary.csv`).
+## Key Anomaly & Limitations
+* **2026-02 / East / Accessories:** Two isolated orders (`ORD-0029` and `ORD-0232`) both had `returned = 1`, resulting in `0.00` net sales, `0.00` gross profit, `NULL` margin (via `NULLIF`), and a `100%` return rate. Neither order has additional purchases elsewhere in the table.
+* **Schema & Behavioral Limits:** No `customer_id`, tenure, or return-reason fields exist in the synthetic data, so `returned = 1` reflects order-level returns rather than confirmed repeat-customer or operational failure trends.
+* **Reproducibility:** Run the cleaned SQL script against the synthetic source table in pgAdmin, export the 79-row summary and reconciliation counts, and confirm `Analysis_output.xlsx`, `Analysis_validation.xlsx`, and `RECONCILIATION.CSV` match before archival.
